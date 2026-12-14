@@ -1,7 +1,7 @@
 from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
+from app.routers import links, users, redirect
 from app.database import engine, get_db
 from app.models import Base
 
@@ -9,6 +9,10 @@ from app.models import Base
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="BioPulse", version="0.1.0")
+
+app.include_router(users.router)
+app.include_router(links.router)
+app.include_router(redirect.router)
 
 
 @app.get("/health")
