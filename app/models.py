@@ -24,9 +24,10 @@ class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
-    email = Column(String(255), unique=True, nullable=False)
+    email = Column(String(255), unique=True,index=True, nullable=True)
     handle = Column(String(50), unique=True, nullable=False, index=True)
     bio = Column(Text, nullable=True)
+    password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     # One User -> Many Links
@@ -67,9 +68,9 @@ class ClickEvent(Base):
         Integer, ForeignKey("links.id", ondelete="CASCADE"), nullable=False
     )
     source_tag = Column(String(50), nullable=True)
-    visitor_hash = Column(String(64), nullable=True)
+    visitor_hash = Column(String(64), nullable=True, index=True)
     referrer = Column(Text, nullable=True)
-    clicked_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    clicked_at = Column(DateTime(timezone=True), default=utc_now, nullable=False, index=True)
 
     # Many ClickEvents -> One Link
     link = relationship("Link", back_populates="clicks")

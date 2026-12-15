@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioPulse • Creator Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="navbar-inner" style="max-width: 960px;">
+      <div class="brand-lockup">
+        <div class="brand-badge">
+          <i data-lucide="sparkles" style="width:18px; height:18px;"></i>
+        </div>
+        <div>
+          <div class="brand-name">BioPulse Studio</div>
+          <div class="brand-sub">Time-aware link routing & click attribution</div>
+        </div>
+      </div>
+
+      <div id="navAuthControls" style="display:none; gap:8px; align-items:center;">
+        <span id="navHandleBadge" class="badge badge-scheduled" style="font-size:0.82rem; padding:5px 11px;">@palak</span>
+        <a id="publicPreviewBtn" href="/@palak" target="_blank" class="btn btn-secondary">
+          Open Bio <i data-lucide="external-link" class="icon-inline"></i>
+        </a>
+        <button class="btn-sm" onclick="logout()">Logout</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Auth View (Shown when logged out) -->
+  <main id="authSection" class="container" style="max-width: 440px; padding-top: 48px;">
+    <section class="panel">
+      <div class="panel-header" style="margin-bottom:6px;">
+        <h2 class="panel-title" id="authHeading">Sign in to BioPulse</h2>
+      </div>
+      <p class="bio-text" style="margin-bottom:16px;" id="authSubtext">Access your studio to manage scheduled links and analytics.</p>
+
+      <form onsubmit="submitAuth(event)">
+        <div class="modal-stack">
+          <div class="field-group">
+            <label class="field-label" for="authHandle">Handle</label>
+            <input id="authHandle" placeholder="e.g. palak" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="authPassword">Password</label>
+            <input id="authPassword" type="password" placeholder="Minimum 6 characters" required />
+          </div>
+          <div class="field-group" id="bioFieldGroup" style="display:none;">
+            <label class="field-label" for="authBio">Short Bio <span>(optional)</span></label>
+            <input id="authBio" placeholder="e.g. Software Developer & Builder" />
+          </div>
+          <button class="btn" type="submit" id="authSubmitBtn" style="margin-top:4px;">Sign In</button>
+        </div>
+      </form>
+      <p id="authMsg" class="error-msg"></p>
+
+      <p class="bio-text" style="text-align:center; margin-top:16px;">
+        <span id="authTogglePrompt">New to BioPulse?</span>
+        <a href="#" onclick="toggleAuthMode(event)" style="color:var(--terracotta); font-weight:600; text-decoration:none;" id="authToggleLink">Create a handle</a>
+      </p>
+    </section>
+  </main>
+
+  <!-- Studio View (Shown when logged in) -->
+  <main id="studioSection" class="container-wide" style="max-width: 960px; display:none;">
+    <section class="stats-grid">
+      <div class="stat-box stat-gold">
+        <div class="stat-top-row">
+          <div class="stat-label">Total Links</div>
+          <div class="stat-icon-box"><i data-lucide="link-2" style="width:16px; height:16px;"></i></div>
+        </div>
+        <div class="stat-value" id="statTotalLinks">0</div>
+      </div>
+      <div class="stat-box stat-green">
+        <div class="stat-top-row">
+          <div class="stat-label">Live Right Now</div>
+          <div class="stat-icon-box"><i data-lucide="radio" style="width:16px; height:16px;"></i></div>
+        </div>
+        <div class="stat-value" id="statActiveLinks">0</div>
+      </div>
+      <div class="stat-box stat-terra">
+        <div class="stat-top-row">
+          <div class="stat-label">Verified Clicks</div>
+          <div class="stat-icon-box"><i data-lucide="mouse-pointer-click" style="width:16px; height:16px;"></i></div>
+        </div>
+        <div class="stat-value" id="statTotalClicks">0</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title" style="display:flex; align-items:center; gap:7px;">
+          <i data-lucide="plus-circle" style="width:18px; height:18px; color:var(--gold);"></i> Add New Link
+        </h2>
+        <span class="panel-hint">Blank dates = live immediately</span>
+      </div>
+      <form id="createForm" onsubmit="createLink(event)">
+        <div class="form-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="field-group">
+            <label class="field-label" for="title"><i data-lucide="type" class="icon-inline"></i> Button Title</label>
+            <input id="title" placeholder="e.g. GitHub Portfolio" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="targetUrl"><i data-lucide="globe" class="icon-inline"></i> Destination URL</label>
+            <input id="targetUrl" type="url" placeholder="https://github.com/..." required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="sourceTag"><i data-lucide="tag" class="icon-inline"></i> Campaign Tag <span>(preset or custom)</span></label>
+            <input id="sourceTag" placeholder="e.g. ig_reel" />
+            <div class="chip-row">
+              <button type="button" class="tag-chip" onclick="setTag('ig_reel')">+ ig_reel</button>
+              <button type="button" class="tag-chip" onclick="setTag('yt_short')">+ yt_short</button>
+              <button type="button" class="tag-chip" onclick="setTag('linkedin')">+ linkedin</button>
+              <button type="button" class="tag-chip" onclick="setTag('resume')">+ resume</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="startsAt"><i data-lucide="calendar" class="icon-inline"></i> Starts At <span>(optional)</span></label>
+            <input id="startsAt" type="datetime-local" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="expiresAt"><i data-lucide="clock" class="icon-inline"></i> Expires At <span>(optional)</span></label>
+            <input id="expiresAt" type="datetime-local" />
+          </div>
+          <div class="field-group" style="justify-content:flex-end;">
+            <button class="btn" type="submit" style="height:40px;">
+              <i data-lucide="send" class="icon-inline"></i> Publish Link
+            </button>
+          </div>
+        </div>
+      </form>
+      <p id="formMsg" class="error-msg"></p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title" style="display:flex; align-items:center; gap:7px;">
+          <i data-lucide="layers" style="width:18px; height:18px; color:var(--green);"></i> Links & Performance
+        </h2>
+        <span class="panel-hint">Edit details, rotate links, or test redirects</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Title & Short URL</th>
+            <th>Status</th>
+            <th>Clicks (24h/All)</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="linksTableBody"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title" style="display:flex; align-items:center; gap:7px;">
+          <i data-lucide="bar-chart-3" style="width:18px; height:18px; color:var(--terracotta);"></i> Traffic Sources
+        </h2>
+        <span class="panel-hint">See which platforms bring the most clicks to your links</span>
+      </div>
+      <div id="sourcesList"></div>
+    </section>
+  </main>
+
+  <!-- Edit Link Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal-card">
+      <div class="modal-top">
+        <h3 class="panel-title">Edit Link</h3>
+        <button type="button" class="btn-sm" onclick="closeEditModal()">✕</button>
+      </div>
+      <form onsubmit="saveLinkEdit(event)">
+        <input type="hidden" id="editLinkId" />
+        <div class="modal-stack">
+          <div class="field-group">
+            <label class="field-label" for="editTitle">Button Title</label>
+            <input id="editTitle" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="editTargetUrl">Destination URL</label>
+            <input id="editTargetUrl" type="url" required />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="editSourceTag">Campaign Tag <span>(optional)</span></label>
+            <input id="editSourceTag" placeholder="e.g. ig_reel" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="editStartsAt">Starts At <span>(leave blank for none)</span></label>
+            <input id="editStartsAt" type="datetime-local" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="editExpiresAt">Expires At <span>(leave blank for none)</span></label>
+            <input id="editExpiresAt" type="datetime-local" />
+          </div>
+        </div>
+        <p id="editMsg" class="error-msg"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-sm" onclick="closeEditModal()">Cancel</button>
+          <button type="submit" class="btn" style="padding:8px 16px;">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let isRegisterMode = false;
+    let cachedLinks = [];
+
+    function getToken() { return localStorage.getItem('biopulse_token'); }
+    function getHandle() { return localStorage.getItem('biopulse_handle'); }
+
+    function authHeaders(extra = {}) {
+      return {
+        ...extra,
+        'Authorization': `Bearer ${getToken()}`
+      };
+    }
+
+    function toggleAuthMode(e) {
+      e.preventDefault();
+      isRegisterMode = !isRegisterMode;
+      document.getElementById('authMsg').textContent = '';
+      document.getElementById('authHeading').textContent = isRegisterMode ? 'Create your BioPulse handle' : 'Sign in to BioPulse';
+      document.getElementById('authSubtext').textContent = isRegisterMode ? 'Claim your handle and start routing scheduled links.' : 'Access your studio to manage scheduled links and analytics.';
+      document.getElementById('bioFieldGroup').style.display = isRegisterMode ? 'flex' : 'none';
+      document.getElementById('authSubmitBtn').textContent = isRegisterMode ? 'Create Account' : 'Sign In';
+      document.getElementById('authTogglePrompt').textContent = isRegisterMode ? 'Already have a handle?' : 'New to BioPulse?';
+      document.getElementById('authToggleLink').textContent = isRegisterMode ? 'Sign in' : 'Create a handle';
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const msg = document.getElementById('authMsg');
+      msg.textContent = '';
+
+      const endpoint = isRegisterMode ? '/auth/register' : '/auth/login';
+      const payload = {
+        handle: document.getElementById('authHandle').value.trim(),
+        password: document.getElementById('authPassword').value
+      };
+      if (isRegisterMode) {
+        payload.bio = document.getElementById('authBio').value.trim() || null;
+      }
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        msg.textContent = data.detail?.[0]?.msg || data.detail || 'Authentication failed.';
+        return;
+      }
+
+      localStorage.setItem('biopulse_token', data.access_token);
+      localStorage.setItem('biopulse_handle', data.handle);
+      updateViewState();
+    }
+
+    function logout() {
+      localStorage.removeItem('biopulse_token');
+      localStorage.removeItem('biopulse_handle');
+      updateViewState();
+    }
+
+    function updateViewState() {
+      const token = getToken();
+      const handle = getHandle();
+
+      if (!token || !handle) {
+        document.getElementById('authSection').style.display = 'block';
+        document.getElementById('studioSection').style.display = 'none';
+        document.getElementById('navAuthControls').style.display = 'none';
+        lucide.createIcons();
+        return;
+      }
+
+      document.getElementById('authSection').style.display = 'none';
+      document.getElementById('studioSection').style.display = 'block';
+      document.getElementById('navAuthControls').style.display = 'flex';
+      document.getElementById('navHandleBadge').textContent = `@${handle}`;
+      document.getElementById('publicPreviewBtn').href = `/@${handle}`;
+      refreshAll();
+    }
+
+    function getFaviconUrl(url) {
+      try {
+        const domain = new URL(url).hostname;
+        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+      } catch {
+        return '';
+      }
+    }
+
+    function setTag(tag) { document.getElementById('sourceTag').value = tag; }
+
+    function copyText(text, btn) {
+      navigator.clipboard.writeText(text);
+      const old = btn.innerHTML;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.innerHTML = old; lucide.createIcons(); }, 1200);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function toLocalInputValue(isoString) {
+      if (!isoString) return '';
+      const d = new Date(isoString);
+      const offsetMs = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - offsetMs).toISOString().slice(0, 16);
+    }
+
+    function openEditModal(linkId) {
+      const link = cachedLinks.find(item => item.id === linkId);
+      if (!link) return;
+      document.getElementById('editMsg').textContent = '';
+      document.getElementById('editLinkId').value = link.id;
+      document.getElementById('editTitle').value = link.title;
+      document.getElementById('editTargetUrl').value = link.target_url;
+      document.getElementById('editSourceTag').value = link.source_tag || '';
+      document.getElementById('editStartsAt').value = toLocalInputValue(link.starts_at);
+      document.getElementById('editExpiresAt').value = toLocalInputValue(link.expires_at);
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    function closeEditModal() { document.getElementById('editModal').classList.remove('open'); }
+
+    async function saveLinkEdit(e) {
+      e.preventDefault();
+      const msg = document.getElementById('editMsg');
+      msg.textContent = '';
+      const linkId = document.getElementById('editLinkId').value;
+      const startsVal = document.getElementById('editStartsAt').value;
+      const expiresVal = document.getElementById('editExpiresAt').value;
+
+      const res = await fetch(`/links/${linkId}`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          title: document.getElementById('editTitle').value,
+          target_url: document.getElementById('editTargetUrl').value,
+          source_tag: document.getElementById('editSourceTag').value.trim() || null,
+          starts_at: startsVal ? new Date(startsVal).toISOString() : null,
+          expires_at: expiresVal ? new Date(expiresVal).toISOString() : null
+        })
+      });
+
+      if (res.status === 401) return logout();
+      if (!res.ok) {
+        const err = await res.json();
+        msg.textContent = err.detail?.[0]?.msg || err.detail || 'Could not update link.';
+        return;
+      }
+
+      closeEditModal();
+      refreshAll();
+    }
+
+    async function refreshAll() {
+      const handle = getHandle();
+      if (!handle) return;
+
+      const [linksRes, analyticsRes] = await Promise.all([
+        fetch(`/users/${encodeURIComponent(handle)}/links`, { headers: authHeaders() }),
+        fetch(`/users/${encodeURIComponent(handle)}/analytics`, { headers: authHeaders() })
+      ]);
+
+      if (linksRes.status === 401 || analyticsRes.status === 401) return logout();
+
+      cachedLinks = await linksRes.json();
+      const analytics = await analyticsRes.json();
+
+      document.getElementById('statTotalLinks').textContent = analytics.total_links;
+      document.getElementById('statActiveLinks').textContent = analytics.active_links;
+      document.getElementById('statTotalClicks').textContent = analytics.total_clicks;
+
+      const clickMap = {};
+      analytics.links_breakdown.forEach(item => { clickMap[item.link_id] = item; });
+
+      const tbody = document.getElementById('linksTableBody');
+      if (cachedLinks.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="bio-text">No links yet. Add one above.</td></tr>`;
+      } else {
+        tbody.innerHTML = cachedLinks.map(link => {
+          const stats = clickMap[link.id] || { last_24h_clicks: 0, total_clicks: 0 };
+          const shortUrl = `${window.location.origin}/r/${link.slug}`;
+          const favicon = getFaviconUrl(link.target_url);
+          const iconImg = favicon ? `<img src="${favicon}" alt="" class="site-icon" onerror="this.style.display='none'" />` : '';
+          return `
+            <tr>
+              <td>
+                <div class="link-title-cell">
+                  ${iconImg}
+                  <div>
+                    <strong>${escapeHtml(link.title)}</strong><br/>
+                    <a class="short-link" href="${shortUrl}" target="_blank" rel="noopener">/r/${link.slug}</a>
+                    <button type="button" class="copy-mini" onclick="copyText('${shortUrl}', this)">Copy</button>
+                  </div>
+                </div>
+              </td>
+              <td><span class="badge badge-${link.status}">${link.status}</span></td>
+              <td><strong>${stats.last_24h_clicks}</strong> / ${stats.total_clicks}</td>
+              <td>
+                <div class="action-group">
+                  <button class="btn-sm" onclick="openEditModal(${link.id})"><i data-lucide="pencil" style="width:12px; height:12px;"></i> Edit</button>
+                  <button class="btn-sm" onclick="regenerateSlug(${link.id})"><i data-lucide="refresh-cw" style="width:12px; height:12px;"></i> New Link</button>
+                  <button class="btn-sm" onclick="toggleActive(${link.id}, ${!link.is_active})"><i data-lucide="${link.is_active ? 'pause' : 'play'}" style="width:12px; height:12px;"></i> ${link.is_active ? 'Pause' : 'Enable'}</button>
+                  <button class="btn-sm btn-sm-danger" onclick="deleteLink(${link.id})"><i data-lucide="trash-2" style="width:12px; height:12px;"></i> Delete</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const sourcesDiv = document.getElementById('sourcesList');
+      if (!analytics.sources_breakdown.length) {
+        sourcesDiv.innerHTML = `<p class="bio-text">No clicks recorded yet. Open your bio page and click a link to test!</p>`;
+      } else {
+        const maxClicks = Math.max(...analytics.sources_breakdown.map(s => s.clicks), 1);
+        sourcesDiv.innerHTML = analytics.sources_breakdown.map(s => {
+          const pct = Math.round((s.clicks / maxClicks) * 100);
+          return `
+            <div class="source-row">
+              <div class="source-name">${escapeHtml(s.source_tag)}</div>
+              <div class="source-bar-track"><div class="source-bar-fill" style="width: ${pct}%"></div></div>
+              <div class="source-count">${s.clicks}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      lucide.createIcons();
+    }
+
+    async function createLink(e) {
+      e.preventDefault();
+      const msg = document.getElementById('formMsg');
+      msg.textContent = '';
+
+      const startsVal = document.getElementById('startsAt').value;
+      const expiresVal = document.getElementById('expiresAt').value;
+
+      const res = await fetch(`/users/${encodeURIComponent(getHandle())}/links`, {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          title: document.getElementById('title').value,
+          target_url: document.getElementById('targetUrl').value,
+          source_tag: document.getElementById('sourceTag').value || null,
+          starts_at: startsVal ? new Date(startsVal).toISOString() : null,
+          expires_at: expiresVal ? new Date(expiresVal).toISOString() : null,
+          is_active: true
+        })
+      });
+
+      if (res.status === 401) return logout();
+      if (!res.ok) {
+        const err = await res.json();
+        msg.textContent = err.detail?.[0]?.msg || err.detail || 'Could not create link.';
+        return;
+      }
+
+      e.target.reset();
+      refreshAll();
+    }
+
+    async function regenerateSlug(linkId) {
+      const res = await fetch(`/links/${linkId}/regenerate`, { method: 'POST', headers: authHeaders() });
+      if (res.status === 401) return logout();
+      refreshAll();
+    }
+
+    async function toggleActive(linkId, nextState) {
+      const res = await fetch(`/links/${linkId}`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ is_active: nextState })
+      });
+      if (res.status === 401) return logout();
+      refreshAll();
+    }
+
+    async function deleteLink(linkId) {
+      const res = await fetch(`/links/${linkId}`, { method: 'DELETE', headers: authHeaders() });
+      if (res.status === 401) return logout();
+      refreshAll();
+    }
+
+    updateViewState();
+  </script>
+</body>
+</html>

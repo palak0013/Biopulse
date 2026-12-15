@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioPulse</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bio-page">
+  <main class="bio-sheet">
+    <div class="sheet-top">
+      <span class="brand-dot">BioPulse</span>
+      <button class="share-btn" id="copyBtn" onclick="copyProfileUrl()">Copy Link</button>
+    </div>
+
+    <header class="profile-header">
+      <div class="avatar" id="monogram">P</div>
+      <h1 class="handle-title" id="handleText">@loading</h1>
+      <p class="bio-text" id="bioText"></p>
+    </header>
+
+    <section class="link-stack" id="linksContainer"></section>
+
+    <p class="footer-note">Powered by BioPulse</p>
+  </main>
+
+  <script>
+    const pathParts = window.location.pathname.split('/');
+    const handle = pathParts[pathParts.length - 1].replace(/^@/, '') || 'palak';
+
+    function copyProfileUrl() {
+      navigator.clipboard.writeText(window.location.href);
+      const btn = document.getElementById('copyBtn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy Link'; }, 1500);
+    }
+
+    async function loadBio() {
+      const container = document.getElementById('linksContainer');
+
+      try {
+        const res = await fetch(`/public/${encodeURIComponent(handle)}`);
+
+        if (!res.ok) {
+          document.getElementById('monogram').textContent = '?';
+          document.getElementById('handleText').textContent = 'Profile not found';
+          document.getElementById('bioText').textContent = 'Check the handle and try again.';
+          return;
+        }
+
+        const data = await res.json();
+        document.title = `@${data.handle} • BioPulse`;
+        document.getElementById('monogram').textContent = data.handle[0].toUpperCase();
+        document.getElementById('handleText').textContent = `@${data.handle}`;
+        document.getElementById('bioText').textContent = data.bio || '';
+
+        if (data.links.length === 0) {
+          container.innerHTML = `<p class="bio-text" style="text-align:center;">No active links right now.</p>`;
+          return;
+        }
+
+        container.innerHTML = data.links.map(link => {
+          const srcQuery = link.source_tag ? `?src=${encodeURIComponent(link.source_tag)}` : '';
+          const tagBadge = link.source_tag
+            ? `<span class="bio-tag-pill">${escapeHtml(link.source_tag)}</span>`
+            : '';
+          return `
+            <a class="bio-link" href="/r/${link.slug}${srcQuery}" target="_blank" rel="noopener">
+              <span class="bio-link-left">
+                <span>${escapeHtml(link.title)}</span>
+                ${tagBadge}
+              </span>
+              <span class="arrow">↗</span>
+            </a>
+          `;
+        }).join('');
+      } catch (err) {
+        document.getElementById('handleText').textContent = 'Connection error';
+        document.getElementById('bioText').textContent = 'Could not load profile data.';
+      }
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    loadBio();
+  </script>
+</body>
+</html>
