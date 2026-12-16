@@ -1,75 +1,272 @@
-# BioPulse — SDE Concepts (Hinglish) & Interview Q&A (English)
+# BioPulse
 
-Yeh file tumhare personal revision/env notes ke liye hai. Isme **SDE Concepts** ko **Hinglish** mein alag rakha gaya hai, aur **Interview Questions + Answers** ko **English** mein alag section mein rakha gaya hai—saath mein **Tech Stack rationale**, **How BioPulse differs from existing projects**, aur **Real Engineering Hygiene Under the Hood**.
+### Creator profiles and campaign-aware links, with time-based routing and click analytics.
 
----
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![SQLAlchemy 2](https://img.shields.io/badge/SQLAlchemy-2.x-D71F00?logo=sqlalchemy&logoColor=white)](https://www.sqlalchemy.org/)
+[![PyJWT](https://img.shields.io/badge/Auth-PyJWT-333333)](https://pyjwt.readthedocs.io/)
+[![Pytest](https://img.shields.io/badge/Tests-pytest-0A9EDC?logo=pytest&logoColor=white)](https://pytest.org/)
+[![Docker](https://img.shields.io/badge/Containers-Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
-## PART 1: SDE Concepts (Hinglish Mein)
+## Overview
 
-### 1. Why I Used This Tech Stack
-- **FastAPI + Pydantic v2:** FastAPI automatically OpenAPI docs banata hai, dependency injection (`Depends`) clean rakhta hai, aur Pydantic incoming/outgoing data ko type-check aur validate karta hai (jaise `HttpUrl`, length limits, aur `PATCH` mein `exclude_unset=True`).
-- **PostgreSQL 16 + SQLAlchemy 2.0:** Real relational data (`users`, `links`, `click_events`), foreign keys, `UNIQUE` constraints, aur SQL aggregations (`COUNT`, `GROUP BY`, `JOIN`) ke liye PostgreSQL aur SQLAlchemy 2.0 strong aur standard combo hai.
-- **PyJWT + bcrypt:** Passwords ko plain text mein store nahi kar sakte—`bcrypt` salt ke saath one-way hashing karta hai, aur `PyJWT` stateless bearer tokens se Creator Studio routes ko protect karta hai.
-- **Vanilla HTML/CSS/JS:** Over-engineering ke bina `/dashboard` aur `/@{handle}` ko fast, lightweight, aur directly FastAPI se served rakhne ke liye clean vanilla frontend use kiya.
-- **Docker + Docker Compose + Pytest:** Environment mismatch (`"mere laptop pe chal raha tha"`) hatane ke liye Docker Compose (`web` + `db` + healthcheck + named volume) aur fast logic verification ke liye `pytest` (`dependency_overrides` ke saath in-memory SQLite) use kiya.
+BioPulse gives creators one place to publish a public bio page, manage short links, schedule campaign destinations, and review click activity. It combines a lightweight browser UI with a FastAPI API and relational click-event history.
 
-### 2. Why This App Is Different From Existing Link-in-Bio Clones
-- **Aam clones sirf static list of buttons dikhate hain:** Unme link kab live hoga ya kab expire hoga iska time-aware control nahi hota. BioPulse mein `starts_at` aur `expires_at` ke basis par links dynamically `scheduled`, `active`, `expired`, ya `disabled` hote hain.
-- **Campaign attribution + bot/double-click protection:** Sirf total click count dikhane ke bajay `?src=` campaign tags (`ig_reel`, `yt_short`, `linkedin`, `resume`, ya custom) track hote hain, aur `IP + User-Agent` ka `SHA-256` hash nikal kar 5-second window mein duplicate clicks deduplicate kiye jaate hain.
-- **Slug rotation without losing analytics:** Agar koi short URL (`/r/{slug}`) leak ho jaye ya rotate karna ho, toh naya slug banate hi purana `404` deta hai, par purani click history `link.id` ke saath safe rehti hai.
+### Core capabilities
 
-### 3. Core Backend, Database & API Concepts
-- **`302 Found` vs `301 Moved Permanently`:** `301` browser ko permanently redirect cache karne bol sakta hai, jisse baad ke clicks backend pe nahi aate aur expired/paused link bhi open ho sakta hai. `302` temporary redirect hai, isliye har click `/r/{slug}` se route hota hai.
-- **Query-Time Scheduling (No Cron Jobs):** Background cron job chalane ke bajay request ke waqt current UTC time ko `starts_at` aur `expires_at` se compare karke status calculate karte hain. Isse background worker lag ya missed runs ka risk kam hota hai.
-- **UTC Normalization & `offset-naive` vs `offset-aware`:** Timestamps ko UTC mein handle karte hain. SQLite mein tests chalate waqt `DateTime(timezone=True)` se wapas aane wale datetimes kabhi-kabhi `tzinfo=None` (`offset-naive`) hote hain, jabki `datetime.now(timezone.utc)` `offset-aware` hota hai. Dono ko compare karne se pehle `_ensure_utc()` se normalize karna padta hai taaki `TypeError` na aaye.
-- **Privacy-Safe Visitor Fingerprinting (`SHA-256` + 5s Window):** Raw IP address store karne ke bajay `IP + User-Agent` ko SHA-256 hash mein convert karte hain aur check karte hain ki kya same `link_id` aur `visitor_hash` ka click pichhle 5 seconds mein aaya tha.
-- **Slug Rotation (`link.id` vs `link.slug`):** Internal primary key `link.id` fixed rehti hai aur `click_events.link_id` usko point karti hai. `/links/{id}/regenerate` se `slug` badalne par purana slug `404` deta hai, lekin analytics preserved rehti hai.
-- **Auth & Ownership (`401` vs `403` / IDOR Check):** `401` ka matlab authentication fail (missing/invalid/expired token ya wrong password). `403` ka matlab user logged-in hai, par kisi aur ke resource (`link.user_id != current_user.id`) ko access/modify/delete karne ki koshish kar raha hai.
-- **SQL Aggregations (`GROUP BY` & `JOIN`):** Analytics mein total clicks, last 24h clicks, aur `source_tag` breakdown ke liye SQL queries use hoti hain instead of loading raw rows into Python loops.
+- **Creator Studio (`/dashboard`):** Register or sign in, create and edit links, enable or disable them, set optional start and expiry times, rotate a slug, and view link and source-tag analytics.
+- **Public bio (`/@<handle>`):** Displays a creator's bio and only links that are active within their configured time window.
+- **Redirect and attribution (`/r/<slug>`):** Resolves live links at request time, records click events with a source tag, and returns a temporary redirect.
+- **Campaign reporting:** Summarizes clicks by link, clicks in the past 24 hours, and source tag.
+- **Link rotation:** The internal link row and its click history survive a slug change. The previous public slug is invalidated and returns `404`; BioPulse currently does not retain aliases or provide uninterrupted old-link routing.
 
-### 4. Real Engineering Hygiene Under the Hood
-- **Relational Schema, Constraints & Indexes:** `users`, `links`, aur `click_events` ke beech foreign keys + `ondelete="CASCADE"`, `handle` aur `slug` par `UNIQUE` constraints, aur lookup/timestamp columns (`handle`, `slug`, `link_id`, `visitor_hash`, `clicked_at`) par indexes hone chahiye. *(Note: Agar tum schema ko aur granular dikhana chahte ho toh profile metadata ke liye `bio_profiles` table ya `users` ke normalized columns design-wise explain kar sakte ho.)*
-- **Automated Tests (`Pytest`):** Active vs scheduled vs expired time windows, duplicate handle (`409`) aur invalid credentials (`401`), cross-user ownership (`403`), `302` redirects + 5s deduplication, aur slug regeneration + analytics continuity ko `pytest` se automatically verify kiya gaya hai.
-- **Honest Engineering Trade-Offs:**
-  - **SQL aggregation vs. Redis/caching or background worker:** Current scale par direct SQL aggregation + synchronous `302` flow simple, consistent, aur easy to debug hai—isliye extra infrastructure (Redis/Celery/Kafka) add nahi kiya.
-  - **What breaks at 100,000 concurrent clicks:** Har redirect par synchronous DB write + deduplication query chalegi, jisse DB connection pool/write latency bottleneck ban sakti hai, shared IPs par collision ho sakta hai, aur single-instance rate/burst traffic mein p99 latency badh sakti hai.
+> **Attribution and privacy:** BioPulse stores a SHA-256 fingerprint derived from request IP and User-Agent instead of storing the raw IP. The fingerprint is unsalted and stable, so it should not be described as anonymous or as strong privacy protection.
 
----
+## Architecture & request flows
 
-## PART 2: Interview Questions & Answers (English)
+### Application architecture
 
-### Q1. How is BioPulse different from a standard link-in-bio clone?
-**Answer:**  
-Most basic clones just render a static list of URLs and increment a counter. BioPulse adds time-window scheduling (`starts_at` and `expires_at`) evaluated dynamically at request time, campaign source tracking (`?src=`), SHA-256 visitor hashing with a 5-second deduplication window, and slug rotation (`/r/{slug}`) that invalidates the old short URL while keeping click history attached to `link.id`.
+```mermaid
+flowchart TB
+    Browser["Browser"]
+    Studio["Creator Studio UI<br/>/dashboard"]
+    PublicBio["Public Bio UI<br/>/@{handle}"]
+    API["FastAPI application"]
 
-### Q2. Why did you choose FastAPI, SQLAlchemy, and PostgreSQL for this project?
-**Answer:**  
-FastAPI gives clean dependency injection, automatic request/response validation via Pydantic v2, and built-in OpenAPI documentation. PostgreSQL with SQLAlchemy 2.0 provides strong relational integrity—foreign keys, `UNIQUE` constraints on handles and slugs, indexes on lookup/timestamp fields, and server-side `GROUP BY` and `JOIN` aggregations for analytics.
+    subgraph Routers["HTTP routes"]
+        Auth["/auth"]
+        Users["/users"]
+        Links["/users/{handle}/links<br/>/links/{link_id}<br/>/public/{handle}"]
+        Redirect["/r/{slug}"]
+        Analytics["/users/{handle}/analytics"]
+    end
 
-### Q3. Why return HTTP `302` instead of `301` on `/r/{slug}`?
-**Answer:**  
-A `301` redirect can be cached permanently by browsers, which would bypass the backend on future visits—breaking click attribution and allowing paused or expired links to keep resolving from browser cache. A `302` temporary redirect ensures requests hit the redirect service so status checks and click tracking remain accurate.
+    subgraph AuthServices["Authentication"]
+        Bcrypt["bcrypt password hashing"]
+        JWT["PyJWT bearer tokens"]
+    end
 
-### Q4. How does time-based link scheduling work, and why avoid a cron job?
-**Answer:**  
-Instead of running a background cron job to mutate link statuses on a schedule, BioPulse evaluates `is_active`, `starts_at`, and `expires_at` against the current UTC timestamp at query/request time. This avoids background scheduler lag or missed jobs and guarantees real-time accuracy for both `/public/{handle}` and `/r/{slug}`. The API also validates that `expires_at` is later than `starts_at` (`400 Bad Request`).
+    subgraph LinkServices["Link and click services"]
+        Evaluator["UTC link lifecycle evaluator"]
+        Hasher["SHA-256 IP + User-Agent fingerprint"]
+        Dedupe["5-second per-link deduplication"]
+    end
 
-### Q5. How do you handle click deduplication and visitor privacy?
-**Answer:**  
-On a redirect request, the service builds a fingerprint from client IP and `User-Agent`, hashes it with SHA-256 so raw IP addresses are not stored in plain text, and checks whether a `ClickEvent` for that same `link_id` and `visitor_hash` already occurred within the last 5 seconds. If so, the duplicate click is skipped.
+    ORM["SQLAlchemy ORM"]
+    DB[("PostgreSQL 16<br/>users · links · click_events")]
 
-### Q6. What happens when a creator regenerates a link's slug?
-**Answer:**  
-`ClickEvent` records reference `link.id` rather than `link.slug`. Regenerating a slug replaces `link.slug` with a new unique value, so requests to the old `/r/{old_slug}` return `404 Not Found`, while all historical click counts and source breakdowns remain intact.
+    Browser --> Studio
+    Browser --> PublicBio
+    Studio --> API
+    PublicBio --> API
+    API --> Auth
+    API --> Users
+    API --> Links
+    API --> Redirect
+    API --> Analytics
 
-### Q7. How do you differentiate `401` and `403`, and prevent IDOR?
-**Answer:**  
-`401 Unauthorized` indicates failed or missing authentication (invalid credentials, missing token, or expired/invalid JWT). `403 Forbidden` indicates the caller is authenticated, but does not own the target resource (`link.user_id != current_user.id` or accessing another handle's private routes). Every mutation and private read enforces explicit ownership checks.
+    Auth --> Bcrypt
+    Auth --> JWT
+    Links --> JWT
+    Links --> Evaluator
+    Redirect --> Evaluator
+    Redirect --> Hasher --> Dedupe
 
-### Q8. Why use in-memory SQLite in Pytest when PostgreSQL is used with Docker?
-**Answer:**  
-Overriding `get_db` with an in-memory SQLite engine lets `pytest` run fast, isolated tests without touching a live PostgreSQL instance or leaving test state behind. Because SQLite handles timezones differently than PostgreSQL `TIMESTAMPTZ`, normalizing datetimes with a UTC helper (`_ensure_utc`) keeps comparisons safe across both environments.
+    Auth --> ORM
+    Users --> ORM
+    Links --> ORM
+    Redirect --> ORM
+    Analytics --> ORM
+    ORM --> DB
+```
 
-### Q9. Why use direct SQL aggregation instead of caching or a background worker, and what would break at 100,000 simultaneous clicks?
-**Answer:**  
-For an application of this scope, direct SQL aggregation keeps the architecture simple, consistent, and easy to reason about without introducing extra distributed moving parts. However, if **100,000 users clicked at once**, synchronous database writes on every redirect, deduplication lookups on `click_events`, and connection pool saturation would become primary bottlenecks—alongside potential shared-IP collisions and higher tail latency. To scale for that load, I would cache hot active slugs/metadata in Redis, buffer or asynchronously ingest click events via a queue/batch writer, and tune indexing and connection pooling.
+### Redirect and click-deduplication lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Visitor
+    participant API as FastAPI: GET /r/{slug}?src=...
+    participant Service as Link and click services
+    participant DB as PostgreSQL
+
+    Visitor->>API: Request short link
+    API->>DB: Look up link by slug
+    alt Slug does not exist
+        DB-->>API: No matching row
+        API-->>Visitor: 404 Not Found
+    else Link exists
+        DB-->>API: Link row
+        API->>Service: Evaluate active flag and UTC start/expiry
+        alt Link is disabled, scheduled, or expired
+            Service-->>API: Link is not active
+            API-->>Visitor: 410 Gone
+        else Link is active
+            Service->>Service: SHA-256(IP + User-Agent)
+            Service->>DB: Find same link + fingerprint in last 5 seconds
+            alt No recent duplicate
+                DB-->>Service: No matching click
+                Service->>DB: Insert ClickEvent and commit
+            else Duplicate
+                DB-->>Service: Matching click found; skip insert
+            end
+            Service-->>API: Continue
+            API-->>Visitor: 302 Found to destination URL
+        end
+    end
+```
+
+## Data model
+
+SQLAlchemy defines three application tables:
+
+| Table | Columns of note | Keys, indexes, and relationships |
+|---|---|---|
+| `users` | `id`, `email`, `handle`, `bio`, `password_hash`, `created_at` | Integer primary key. `handle` and `email` are unique and indexed (`email` is nullable). A user owns many links. |
+| `links` | `id`, `user_id`, `slug`, `title`, `target_url`, `source_tag`, `starts_at`, `expires_at`, `is_active`, `created_at` | Integer primary key. `user_id` is an indexed FK to `users.id`; `slug` is unique and indexed. A link has many click events. |
+| `click_events` | `id`, `link_id`, `source_tag`, `visitor_hash`, `referrer`, `clicked_at` | Integer primary key. `link_id` is an FK to `links.id`. `visitor_hash` and `clicked_at` are indexed; `(link_id, clicked_at)` has a composite index. |
+
+Both foreign keys specify `ON DELETE CASCADE`, and the SQLAlchemy relationships cascade deletion of links and their click history. Timestamp columns use `DateTime(timezone=True)`, which maps to PostgreSQL `TIMESTAMP WITH TIME ZONE` (`TIMESTAMPTZ`). Application-generated timestamps are aware UTC values, giving schedule comparisons and analytics a consistent point in time. Supply timezone-aware ISO-8601 values for scheduled link boundaries.
+
+## Engineering decisions & trade-offs
+
+| Choice | Rationale | Trade-off / limitation |
+|---|---|---|
+| **Evaluate schedules at request time** | A common UTC lifecycle evaluator makes a link scheduled, active, disabled, or expired without a cron job or background worker updating state. | The status is computed on reads and redirects, rather than maintained asynchronously. |
+| **Return `302 Found`** | A temporary redirect is appropriate for destinations creators can edit or disable; it avoids declaring a permanent mapping with `301`. | The redirect handler does not set explicit cache-control headers. A `302` by itself cannot guarantee every client or intermediary will always re-request the URL. |
+| **SHA-256 fingerprint with a five-second window** | Suppresses repeat events for the same link and fingerprint within five seconds, which can reduce accidental rapid repeat-click counts. Raw IP is not saved in the click row. | This is best-effort deduplication, not bot detection. The unsalted fingerprint is linkable, and observed IP depends on proxy configuration. |
+| **Stable `link.id`, separate public `slug`** | `ClickEvent` references the internal link ID, so slug regeneration keeps past clicks in the same analytics history. | The previous slug is not aliased and stops working after rotation; rotation is not zero-downtime for already shared URLs. |
+| **Stateless JWT and ownership checks** | Signed bearer tokens identify the user without a server-side session. Protected routes return `401` for missing/invalid credentials and `403` for an authenticated user attempting to access another user's link or analytics. | The dashboard stores the bearer token in `localStorage`; tokens expire after the configured lifetime. |
+
+## API reference
+
+Protected endpoints require `Authorization: Bearer <token>`. Public bio, public profile lookup, and redirect endpoints do not require authentication.
+
+| Method | Endpoint | Auth required | Description |
+|---|---|---:|---|
+| `GET` | `/` | No | Redirects to `/dashboard`. |
+| `GET` | `/health` | No | Executes a database `SELECT 1` health check. |
+| `GET` | `/dashboard` | No | Serves the Creator Studio HTML. |
+| `GET` | `/@{handle}` | No | Serves the public bio page shell. |
+| `GET` | `/static/{path}` | No | Serves frontend static assets. |
+| `POST` | `/auth/register` | No | Creates an account with a bcrypt password hash and returns a JWT. |
+| `POST` | `/auth/login` | No | Verifies credentials and returns a JWT. |
+| `GET` | `/auth/me` | Yes | Returns the current user's ID, handle, and bio. |
+| `POST` | `/users` | No | Legacy user creation endpoint accepting email, handle, and bio. The schema does not accept a password even though `password_hash` is required in the model; this endpoint is currently incomplete. |
+| `GET` | `/users/{handle}` | No | Retrieves a user by handle. |
+| `POST` | `/users/{handle}/links` | Yes | Creates a link for the authenticated owner's profile. |
+| `GET` | `/users/{handle}/links` | Yes | Lists the authenticated user's links. |
+| `PATCH` | `/links/{link_id}` | Yes | Updates an owned link, destination, source tag, or schedule. |
+| `POST` | `/links/{link_id}/regenerate` | Yes | Rotates an owned link's slug while preserving the link row and click history. |
+| `DELETE` | `/links/{link_id}` | Yes | Deletes an owned link and its click events. |
+| `GET` | `/public/{handle}` | No | Returns public bio data and currently live links. |
+| `GET` | `/r/{slug}` | No | Checks link status, deduplicates/persists click when applicable, then returns `302`; accepts optional `src` (max 50 characters). |
+| `GET` | `/users/{handle}/analytics` | Yes | Returns link totals, active links, total and last-24-hour clicks, and source breakdown. |
+| `GET` | `/docs` | No | FastAPI interactive API documentation. |
+| `GET` | `/redoc` | No | FastAPI ReDoc documentation. |
+| `GET` | `/openapi.json` | No | Generated OpenAPI schema. |
+
+## Project structure
+
+```text
+biopulse/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                 # App initialization, pages, health check, router wiring
+│   ├── config.py               # Environment-backed settings
+│   ├── database.py             # SQLAlchemy engine and session dependency
+│   ├── models.py               # User, Link, and ClickEvent models
+│   ├── schemas.py              # Pydantic request/response schemas
+│   ├── auth.py                 # bcrypt, JWT, current-user dependency
+│   ├── services.py             # Link lifecycle and click attribution helpers
+│   ├── routers/
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   ├── users.py
+│   │   ├── links.py
+│   │   ├── redirect.py
+│   │   └── analytics.py
+│   └── static/
+│       ├── dashboard.html
+│       ├── bio.html
+│       └── styles.css
+├── tests/
+│   ├── __init__.py
+│   └── test_biopulse.py        # Five FastAPI integration tests using SQLite
+├── Dockerfile
+├── docker-compose.yml
+└── requirements.txt
+```
+
+## Getting started
+
+### Docker Compose
+
+Docker Compose builds the API image and starts PostgreSQL 16. The database health check gates startup of the API container. PostgreSQL is available to the web container at `db:5432`; its port is not published to the host.
+
+In PowerShell:
+
+```powershell
+$env:POSTGRES_PASSWORD = "choose-a-local-db-password"
+$env:SECRET_KEY = "replace-with-a-long-random-secret"
+docker compose up --build
+```
+
+Or create a `.env` file at the repository root:
+
+```dotenv
+POSTGRES_PASSWORD=choose-a-local-db-password
+SECRET_KEY=replace-with-a-long-random-secret
+```
+
+The Compose file has development fallbacks; replace them for any shared or deployed environment. The app is then available at [http://localhost:8000/dashboard](http://localhost:8000/dashboard).
+
+### Environment variables
+
+| Variable | Default / requirement | Description |
+|---|---|---|
+| `DATABASE_URL` | Required by app settings; provided by Compose for `web` | SQLAlchemy connection string for PostgreSQL. For local development, point it to your host database. |
+| `SECRET_KEY` | `biopulse-dev-secret-change-me` (also Compose fallback) | Secret used to sign and verify JWTs. Set a long random value outside local development. |
+| `JWT_ALGORITHM` | `HS256` | JWT signing algorithm. |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` | Access token lifetime (24 hours). |
+| `APP_ENV` | `development` | Environment setting; currently does not change application behavior. |
+| `POSTGRES_PASSWORD` | `biopulse_password` in Compose | PostgreSQL password; Compose uses it for the database and to construct the web service's `DATABASE_URL`. |
+
+Settings are loaded from environment variables or `.env` by Pydantic Settings; unrecognized keys are ignored. Compose passes `DATABASE_URL` and `SECRET_KEY` to the application, while the other application settings use their defaults unless configured separately.
+
+### Local development
+
+Install Python 3.12 and PostgreSQL 16, create a database named `biopulse`, and run from the project root:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+$env:DATABASE_URL = "postgresql://postgres:your-local-password@localhost:5432/biopulse"
+$env:SECRET_KEY = "replace-with-a-long-random-local-secret"
+uvicorn app.main:app --reload
+```
+
+The app creates missing tables from SQLAlchemy metadata at import/startup. Useful local URLs:
+
+- Creator Studio: [http://localhost:8000/dashboard](http://localhost:8000/dashboard)
+- Public profile: `http://localhost:8000/@<handle>`
+- Swagger UI: [http://localhost:8000/docs](http://localhost:8000/docs)
+- Health check: [http://localhost:8000/health](http://localhost:8000/health)
+
+### Run the tests
+
+```powershell
+pytest -v
+```
+
+The five tests use FastAPI's `TestClient` and an in-memory SQLite database (not PostgreSQL). They cover:
+
+1. Account registration, duplicate-handle rejection, successful login, and invalid-password rejection.
+2. Ownership enforcement when another authenticated user attempts to edit or delete a link.
+3. Public bio filtering of scheduled and expired links.
+4. HTTP 302 redirect behavior and click deduplication/source attribution.
+5. Slug regeneration, old-slug invalidation, and preservation of historical analytics under the new slug.
