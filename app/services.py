@@ -1,6 +1,7 @@
 import hashlib
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
+from typing import Optional
 from app.models import ClickEvent, Link
 
 
@@ -66,3 +67,25 @@ def record_click_if_unique(
     db.add(event)
     db.commit()
     return True
+
+def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None or dt.tzinfo.utcoffset(dt) is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+def get_link_status(link: Link, now: Optional[datetime] = None) -> str:
+    current_time = _ensure_utc(now) or datetime.now(timezone.utc)
+
+    if not link.is_active:
+        return "disabled"
+
+    starts_at = _ensure_utc(link.starts_at)
+    expires_at = _ensure_utc(link.expires_at)
+
+    if starts_at and current_time < starts_at:
+        return "scheduled"
+    if expires_at and current_time >= expires_at:
+        return "expired"
+    return "active"

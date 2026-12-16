@@ -2,4 +2,8 @@ venv/
 __pycache__/
 .env
 *.pyc
+.git
+.pytest_cache
+Notes.md
+
 
