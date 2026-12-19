@@ -85,39 +85,43 @@ flowchart TB
     Analytics --> ORM
     ORM --> DB
 ```
-
+---
 ### Redirect and click-deduplication lifecycle
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Visitor
-    participant API as FastAPI: GET /r/{slug}?src=...
-    participant Service as Link and click services
-    participant DB as PostgreSQL
+    participant API as "FastAPI: GET /r/{slug}"
+    participant Service as "Link & Click Services"
+    participant DB as "PostgreSQL"
 
     Visitor->>API: Request short link
     API->>DB: Look up link by slug
+
     alt Slug does not exist
         DB-->>API: No matching row
         API-->>Visitor: 404 Not Found
     else Link exists
         DB-->>API: Link row
         API->>Service: Evaluate active flag and UTC start/expiry
+
         alt Link is disabled, scheduled, or expired
             Service-->>API: Link is not active
             API-->>Visitor: 410 Gone
         else Link is active
             Service->>Service: SHA-256(IP + User-Agent)
-            Service->>DB: Find same link + fingerprint in last 5 seconds
+            Service->>DB: Check same link + fingerprint (5s window)
+
             alt No recent duplicate
                 DB-->>Service: No matching click
                 Service->>DB: Insert ClickEvent and commit
             else Duplicate
-                DB-->>Service: Matching click found; skip insert
+                DB-->>Service: Matching click found (skip insert)
             end
-            Service-->>API: Continue
-            API-->>Visitor: 302 Found to destination URL
+
+            Service-->>API: Destination URL
+            API-->>Visitor: 302 / 307 Redirect
         end
     end
 ```
