@@ -4,6 +4,8 @@
 
 **Live deployment:** [https://biopulse.fastapicloud.dev](https://biopulse.fastapicloud.dev)  
 
+**Live public bio example:** [https://biopulse.fastapicloud.dev/@Palak](https://biopulse.fastapicloud.dev/@Palak)
+
 **API docs (Swagger):** [https://biopulse.fastapicloud.dev/docs](https://biopulse.fastapicloud.dev/docs)
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
